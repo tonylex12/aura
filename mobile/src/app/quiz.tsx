@@ -6,9 +6,12 @@ import { Header, PrimaryButton, Screen } from '@/components/ui';
 import { colors, type } from '@/constants/theme';
 import { quizQuestions } from '@/data/content';
 import type { QuizQuestion } from '@/data/expanded-content';
+import { buildQuizBank, randomQuizSession } from '@/data/quiz-bank';
 import { useProgress } from '@/state/progress';
 
 const levels = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as const;
+const leveledQuestions = quizQuestions.filter((item): item is QuizQuestion => 'level' in item);
+const quizBank = buildQuizBank(leveledQuestions);
 
 export default function QuizScreen() {
   const [level, setLevel] = useState<(typeof levels)[number] | null>(null);
@@ -16,12 +19,12 @@ export default function QuizScreen() {
   const [answer, setAnswer] = useState<number | null>(null);
   const [score, setScore] = useState(0);
   const [finished, setFinished] = useState(false);
+  const [questions, setQuestions] = useState<QuizQuestion[]>([]);
   const { addXp } = useProgress();
-  const questions = quizQuestions.filter((item): item is QuizQuestion => 'level' in item && item.level === level);
   const question = questions[index];
 
   const selectLevel = (nextLevel: (typeof levels)[number]) => {
-    setLevel(nextLevel); setIndex(0); setAnswer(null); setScore(0); setFinished(false);
+    setQuestions(randomQuizSession(quizBank[nextLevel],30)); setLevel(nextLevel); setIndex(0); setAnswer(null); setScore(0); setFinished(false);
   };
   const choose = (choice: number) => {
     if (answer !== null || !question) return;
@@ -37,8 +40,8 @@ export default function QuizScreen() {
   };
 
   if (!level) {
-    return <Screen><Header eyebrow="BANCO COMPLETO · 120+ PREGUNTAS" title="Quizzes por nivel" subtitle="Practica desde los fundamentos de A1 hasta los matices académicos de C2." />
-      <View style={styles.levelGrid}>{levels.map((item) => { const count = quizQuestions.filter((q) => 'level' in q && q.level === item).length; return <Pressable key={item} onPress={() => selectLevel(item)} style={styles.levelCard}><View style={styles.levelBadge}><Text style={styles.levelBadgeText}>{item}</Text></View><View style={styles.flex}><Text style={styles.levelTitle}>Quiz {item}</Text><Text style={styles.levelMeta}>{count} preguntas · gramática y uso</Text></View><Text style={styles.chevron}>›</Text></Pressable>; })}</View>
+    return <Screen><Header eyebrow="BANCO COMPLETO · 600 PREGUNTAS" title="Quizzes por nivel" subtitle="Cada intento selecciona 30 preguntas aleatorias de un banco de 100 por nivel." />
+      <View style={styles.levelGrid}>{levels.map((item) => <Pressable key={item} onPress={() => selectLevel(item)} style={styles.levelCard}><View style={styles.levelBadge}><Text style={styles.levelBadgeText}>{item}</Text></View><View style={styles.flex}><Text style={styles.levelTitle}>Quiz {item}</Text><Text style={styles.levelMeta}>100 disponibles · 30 por intento</Text></View><Text style={styles.chevron}>›</Text></Pressable>)}</View>
     </Screen>;
   }
 
@@ -46,7 +49,8 @@ export default function QuizScreen() {
     return <Screen><Pressable onPress={() => setLevel(null)}><Text style={styles.back}>‹ Cambiar nivel</Text></Pressable><View style={styles.result}><Text style={styles.trophy}>🏆</Text><Text style={styles.resultTitle}>{score / questions.length >= 0.8 ? '¡Excelente trabajo!' : '¡Buen intento!'}</Text><Text style={styles.resultScore}>{score}/{questions.length}</Text><Text style={styles.resultText}>Has ganado {score * 10} XP. Elige dos estructuras del quiz y escribe un ejemplo propio con cada una.</Text></View><View style={styles.production}><Text style={styles.productionLabel}>PRODUCCIÓN ACTIVA</Text><Text style={styles.productionTitle}>Convierte conocimiento en comunicación</Text><Text style={styles.productionText}>1. Di una frase sobre tu vida.{"\n"}2. Transfórmala en negativa.{"\n"}3. Formula una pregunta con la misma estructura.</Text></View><PrimaryButton title={`Repetir nivel ${level}`} onPress={() => selectLevel(level)} /></Screen>;
   }
 
-  return <Screen><Pressable onPress={() => setLevel(null)}><Text style={styles.back}>‹ Niveles de quiz</Text></Pressable><Header eyebrow={`PRÁCTICA ${level}`} title="Elige la respuesta" subtitle={`${questions.length} preguntas para dominar este nivel.`} /><View style={styles.progress}><View style={[styles.progressFill, { width: `${((index + 1) / questions.length) * 100}%` as `${number}%` }]} /></View><View style={styles.question}><Text style={styles.count}>{level} · {index + 1} / {questions.length}</Text><Text style={styles.prompt}>{question.prompt}</Text></View><View style={styles.options}>{question.options.map((option, i) => { const status = answer === null ? '' : i === question.answer ? 'correct' : i === answer ? 'wrong' : 'muted'; return <Pressable key={`${option}-${i}`} onPress={() => choose(i)} style={[styles.option, status === 'correct' && styles.correct, status === 'wrong' && styles.wrong, status === 'muted' && styles.muted]}><Text style={styles.letter}>{String.fromCharCode(65 + i)}</Text><Text style={styles.optionText}>{option}</Text>{status === 'correct' && <Text style={styles.check}>✓</Text>}{status === 'wrong' && <Text style={styles.cross}>×</Text>}</Pressable>; })}</View>{answer !== null && <View style={[styles.feedback, answer === question.answer ? styles.feedbackGood : styles.feedbackBad]}><Text style={styles.feedbackTitle}>{answer === question.answer ? '¡Muy bien! +10 XP' : 'Casi. Sigue practicando.'}</Text><Text style={styles.feedbackText}>{question.explanation}</Text><PrimaryButton title={index === questions.length - 1 ? 'Ver resultado' : 'Siguiente pregunta'} onPress={next} /></View>}</Screen>;
+  if(!question)return null;
+  return <Screen><Pressable onPress={() => setLevel(null)}><Text style={styles.back}>‹ Niveles de quiz</Text></Pressable><Header eyebrow={`PRÁCTICA ${level}`} title="Elige la respuesta" subtitle="30 preguntas aleatorias del banco de 100." /><View style={styles.progress}><View style={[styles.progressFill, { width: `${((index + 1) / questions.length) * 100}%` as `${number}%` }]} /></View><View style={styles.question}><Text style={styles.count}>{level} · {index + 1} / {questions.length}</Text><Text style={styles.prompt}>{question.prompt}</Text></View><View style={styles.options}>{question.options.map((option, i) => { const status = answer === null ? '' : i === question.answer ? 'correct' : i === answer ? 'wrong' : 'muted'; return <Pressable key={`${option}-${i}`} onPress={() => choose(i)} style={[styles.option, status === 'correct' && styles.correct, status === 'wrong' && styles.wrong, status === 'muted' && styles.muted]}><Text style={styles.letter}>{String.fromCharCode(65 + i)}</Text><Text style={styles.optionText}>{option}</Text>{status === 'correct' && <Text style={styles.check}>✓</Text>}{status === 'wrong' && <Text style={styles.cross}>×</Text>}</Pressable>; })}</View>{answer !== null && <View style={[styles.feedback, answer === question.answer ? styles.feedbackGood : styles.feedbackBad]}><Text style={styles.feedbackTitle}>{answer === question.answer ? '¡Muy bien! +10 XP' : 'Casi. Sigue practicando.'}</Text><Text style={styles.feedbackText}>{question.explanation}</Text><PrimaryButton title={index === questions.length - 1 ? 'Ver resultado' : 'Siguiente pregunta'} onPress={next} /></View>}</Screen>;
 }
 
 const styles = StyleSheet.create({
